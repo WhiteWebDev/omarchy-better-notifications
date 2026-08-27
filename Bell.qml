@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
+import "NotificationLogic.js" as NotificationLogic
 
 // Notify Bell: a bar icon that lights up when there is something unread and
 // stays dim/empty otherwise, plus a small dropdown listing what arrived.
@@ -287,8 +288,14 @@ Panel {
               }
 
               Text {
-                visible: (row.modelData.body || "") !== ""
-                text: row.modelData.body || ""
+                // Same cleanup the toast applies, in its plain-text form: the
+                // history list never interprets markup, and a page
+                // notification does not carry the browser's origin line into
+                // it either.
+                readonly property string cleanBody: NotificationLogic.sanitizeBodyPlain(
+                  row.modelData.body || "", row.modelData.app || "", "")
+                visible: cleanBody !== ""
+                text: cleanBody
                 textFormat: Text.PlainText
                 color: Qt.darker(root.bar.foreground, 1.4)
                 font.family: root.bar.fontFamily

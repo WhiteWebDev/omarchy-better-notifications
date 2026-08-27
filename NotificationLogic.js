@@ -40,14 +40,38 @@ function sanitizeMarkup(raw) {
   return out + escapeMarkup(text.slice(last))
 }
 
-function sanitizeBody(body, app, appIcon) {
+// Shared first pass, before a body is handed to any sink. Images go, and for
+// a page notification sent through a Chromium-derived browser so does the
+// origin line the browser prepends, which is the browser naming the site
+// rather than anything the message itself said.
+function stripSenderChrome(body, app, appIcon) {
   var text = String(body || "").replace(/<img[^>]*>/gi, "")
-  if (isChromiumDerived(app, appIcon)) {
-    text = text
-      .replace(/^\s*<a\b[^>]*>\s*(?:https?:\/\/|www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/[^<\s]*)?\s*<\/a>\s*/i, "")
-      .replace(/^\s*(?:https?:\/\/|www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/\S*)?\s+/i, "")
-  }
-  return sanitizeMarkup(text)
+  if (!isChromiumDerived(app, appIcon)) return text
+  return text
+    .replace(/^\s*<a\b[^>]*>\s*(?:https?:\/\/|www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/[^<\s]*)?\s*<\/a>\s*/i, "")
+    .replace(/^\s*(?:https?:\/\/|www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/\S*)?\s+/i, "")
+}
+
+// For a StyledText sink: the allowlist decides what survives as markup.
+function sanitizeBody(body, app, appIcon) {
+  return sanitizeMarkup(stripSenderChrome(body, app, appIcon))
+}
+
+// For a PlainText sink, where no markup is ever interpreted. Every tag is
+// removed outright rather than allowlisted, and the entities a sender may
+// have written are decoded back to the characters they stand for, so the
+// reader sees the message and not its escaping. &amp; is decoded last so a
+// sender writing &amp;lt; still reads as &lt; and not as a bare <.
+function sanitizeBodyPlain(body, app, appIcon) {
+  return stripSenderChrome(body, app, appIcon)
+    .replace(/<\/?[a-zA-Z][a-zA-Z0-9]*[^>]*>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, "\"")
+    .replace(/&apos;/g, "'")
+    .replace(/&#0*39;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
 }
 
 function summaryStartsWithGlyph(summary) {
@@ -403,7 +427,9 @@ if (typeof module !== "undefined") {
     isChromiumDerived: isChromiumDerived,
     escapeMarkup: escapeMarkup,
     sanitizeMarkup: sanitizeMarkup,
+    stripSenderChrome: stripSenderChrome,
     sanitizeBody: sanitizeBody,
+    sanitizeBodyPlain: sanitizeBodyPlain,
     summaryStartsWithGlyph: summaryStartsWithGlyph,
     shouldBypassDnd: shouldBypassDnd,
     isEphemeralApp: isEphemeralApp,
