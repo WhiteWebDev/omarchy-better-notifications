@@ -642,8 +642,16 @@ Item {
 
   function startHistoryRead() {
     service.historyReadQueued = false
+    // Bounded on purpose: these files are written by Omarchy's own
+    // service, not by this plugin, so their size is not ours to trust.
+    // 64K per file is far past any real notification, and 4M caps the
+    // whole read. awk 1 (not cat) keeps every file ending in a newline
+    // so a torn file cannot glue itself onto the next one.
     readHistoryProc.command = ["bash", "-c",
-      "awk 1 \"$1\"/*.json 2>/dev/null || true", "--", historyDir]
+      "for f in \"$1\"/*.json; do\n" +
+      "  [[ -e $f ]] || continue\n" +
+      "  head -c 65536 -- \"$f\" | awk 1\n" +
+      "done 2>/dev/null | head -c 4194304 || true", "--", historyDir]
     readHistoryProc.running = true
   }
 
@@ -844,7 +852,10 @@ Item {
       // awk 1 (not cat) so a torn file missing its trailing newline can't
       // glue itself onto the next file and take a valid popup down with it.
       restorePopupsProc.command = ["bash", "-c",
-        "awk 1 \"$1\"/*.json 2>/dev/null || true", "--", service.popupStateDir]
+        "for f in \"$1\"/*.json; do\n" +
+        "  [[ -e $f ]] || continue\n" +
+        "  head -c 65536 -- \"$f\" | awk 1\n" +
+        "done 2>/dev/null | head -c 4194304 || true", "--", service.popupStateDir]
       restorePopupsProc.running = true
       // Safe beside the restore read: it only re-persists entries whose
       // JSON exists, exactly the images the sweep keeps.
