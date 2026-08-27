@@ -136,6 +136,7 @@ BorderSurface {
           anchors.centerIn: parent
           visible: root.hasGlyph && smallIconImage.status !== Image.Ready
           text: root.glyph
+          textFormat: Text.PlainText
           color: Color.notifications.text
           font.family: root.fontFamily
           font.pixelSize: Style.font.displayLarge
@@ -146,6 +147,7 @@ BorderSurface {
         Layout.alignment: Qt.AlignVCenter
         visible: root.compactGlyph
         text: root.glyph
+        textFormat: Text.PlainText
         color: Color.notifications.text
         font.family: root.fontFamily
         font.pixelSize: Style.font.icon
@@ -160,6 +162,7 @@ BorderSurface {
           Layout.fillWidth: true
           visible: root.summary.length > 0
           text: root.summary
+          textFormat: Text.PlainText
           font.family: "Liberation Sans"
           color: Color.notifications.text
           font.pixelSize: Style.font.title

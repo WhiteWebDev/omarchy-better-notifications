@@ -256,6 +256,7 @@ Panel {
 
                 Text {
                   text: row.modelData.app || "Notification"
+                  textFormat: Text.PlainText
                   color: root.bar.foreground
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.caption
@@ -267,6 +268,7 @@ Panel {
                   text: row.modelData.timestamp
                     ? Qt.formatTime(new Date(row.modelData.timestamp), "HH:mm")
                     : ""
+                  textFormat: Text.PlainText
                   color: Qt.darker(root.bar.foreground, 1.5)
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.caption
@@ -276,6 +278,7 @@ Panel {
               Text {
                 visible: (row.modelData.summary || "") !== ""
                 text: row.modelData.summary || ""
+                textFormat: Text.PlainText
                 color: root.bar.foreground
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
@@ -286,6 +289,7 @@ Panel {
               Text {
                 visible: (row.modelData.body || "") !== ""
                 text: row.modelData.body || ""
+                textFormat: Text.PlainText
                 color: Qt.darker(root.bar.foreground, 1.4)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall

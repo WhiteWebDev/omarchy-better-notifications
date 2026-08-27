@@ -5,13 +5,49 @@ function isChromiumDerived(app, appIcon) {
          source.indexOf("opera") >= 0
 }
 
+// The freedesktop notification spec lets a sender use a small markup subset,
+// and the body is rendered as StyledText so that subset keeps working. Only
+// bold, italic, underline and line breaks are honoured. Any other tag is
+// dropped while its text is kept, and every stray & or < is escaped, so a
+// sender cannot smuggle a link, a remote image, or arbitrary markup into a
+// toast by way of the notification body.
+var BODY_ALLOWED_TAGS = /^(?:b|i|u|br)$/i
+
+function escapeMarkup(text) {
+  // A bare & is escaped, but an & that already opens a valid entity is left
+  // alone so a sender that correctly escaped its own text still reads right.
+  // Entities can only ever produce characters, never markup, so keeping them
+  // is safe.
+  return String(text)
+    .replace(/&(?!(?:[a-zA-Z][a-zA-Z0-9]*|#[0-9]+|#[xX][0-9a-fA-F]+);)/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+}
+
+function sanitizeMarkup(raw) {
+  var text = String(raw || "")
+  var tag = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)[^>]*>/g
+  var out = ""
+  var last = 0
+  var match
+  while ((match = tag.exec(text)) !== null) {
+    out += escapeMarkup(text.slice(last, match.index))
+    last = tag.lastIndex
+    var name = match[2].toLowerCase()
+    if (!BODY_ALLOWED_TAGS.test(name)) continue
+    out += name === "br" ? "<br/>" : "<" + match[1] + name + ">"
+  }
+  return out + escapeMarkup(text.slice(last))
+}
+
 function sanitizeBody(body, app, appIcon) {
   var text = String(body || "").replace(/<img[^>]*>/gi, "")
-  if (!isChromiumDerived(app, appIcon)) return text
-
-  return text
-    .replace(/^\s*<a\b[^>]*>\s*(?:https?:\/\/|www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/[^<\s]*)?\s*<\/a>\s*/i, "")
-    .replace(/^\s*(?:https?:\/\/|www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/\S*)?\s+/i, "")
+  if (isChromiumDerived(app, appIcon)) {
+    text = text
+      .replace(/^\s*<a\b[^>]*>\s*(?:https?:\/\/|www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/[^<\s]*)?\s*<\/a>\s*/i, "")
+      .replace(/^\s*(?:https?:\/\/|www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/\S*)?\s+/i, "")
+  }
+  return sanitizeMarkup(text)
 }
 
 function summaryStartsWithGlyph(summary) {
@@ -365,6 +401,8 @@ function historyRows(raw, liveRows, normalUrgency, limit) {
 if (typeof module !== "undefined") {
   module.exports = {
     isChromiumDerived: isChromiumDerived,
+    escapeMarkup: escapeMarkup,
+    sanitizeMarkup: sanitizeMarkup,
     sanitizeBody: sanitizeBody,
     summaryStartsWithGlyph: summaryStartsWithGlyph,
     shouldBypassDnd: shouldBypassDnd,
