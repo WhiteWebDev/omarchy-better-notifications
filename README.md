@@ -6,6 +6,8 @@ Two small fixes to [Omarchy](https://omarchy.org/)'s notifications, in one plugi
 
 > **Companion plugin.** Better Notifications pairs with **[Flat Tray](https://github.com/WhiteWebDev/omarchy-flat-tray)**, which shows every system-tray icon directly in the bar instead of hiding them behind a drawer. They are independent and either works alone, but they are designed together and **installing both is recommended**: the bell handles what arrives, the tray handles what is already running. They stay separate plugins on purpose, so each can be placed anywhere in the bar on its own.
 
+> **On your privacy.** Nothing here is a new route for the content of your notifications. There is no network code anywhere in this plugin, so no title, body, or app name is ever sent, uploaded, or phoned home, and nothing is logged, indexed, or analysed. The bell reads Omarchy's own history only to draw the dropdown on screen, and keeps none of it: its own state is two timestamps and a list of filenames, never the text. The service is Omarchy's own daemon and handles notifications exactly as it already did; the code added to it draws a dismiss button and nothing else. This is quality of life on top of what Omarchy already keeps, not a new place your content goes.
+
 ## The problem
 
 **Toasts have no visible way to close them.** Omarchy's popups *can* be dismissed, with a right-click, but nothing on screen says so. A critical toast, like a crash notification, sits there until it times out, and a first-time user has no way to guess the gesture exists.
@@ -78,7 +80,9 @@ Stated plainly, for your peace of mind and for reviewers:
 - The repository is public and contains both installation and removal instructions.
 - The license is MIT and every external dependency is documented above. `jq` is the only one, and Omarchy already requires it.
 - All code here is either Omarchy's own first-party code, redistributed under its license, or original work by the author, who has the right to publish it.
-- **It does not overwrite your configuration without your consent.** It writes only to its own state directory, `~/.local/state/omarchy-notify-bell/`. It reads Omarchy's notification directories and never writes to them. Enabling or disabling the plugin changes `shell.json` only through Omarchy's own `omarchy plugin` commands, the same as any other plugin, and disabling it leaves no stray entries behind.
+- **It does not overwrite your configuration without your consent.** Enabling or disabling the plugin changes `shell.json` only through Omarchy's own `omarchy plugin` commands, the same as any other plugin, and disabling it leaves no stray entries behind.
+- **It writes exactly what stock Omarchy writes, and one small file of its own.** The service is Omarchy's notification daemon, so it maintains `~/.local/state/omarchy/notifications/` just as the stock service does. The bell only reads that directory, never writes to it, and keeps its own state in `~/.local/state/omarchy-notify-bell/`: two timestamps and a list of the filenames you dismissed. No notification text is copied anywhere.
+- **There is no network code anywhere in this plugin.** Nothing is sent, uploaded, or phoned home.
 - Retiring the stock notification service is **your** explicit second command, never something this plugin does behind your back.
 - Listing on the Omarchy plugin marketplace is a listing decision, not a security audit. Read the source before you install it.
 
