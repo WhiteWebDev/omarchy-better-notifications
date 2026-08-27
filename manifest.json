@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "whitewebdev.better-notifications",
+  "name": "Better Notifications",
+  "version": "1.0.0",
+  "author": "WhiteWebDev",
+  "license": "MIT",
+  "description": "Omarchy's notifications with a visible dismiss button on every toast, plus an unread bell with a clearable dropdown.",
+  "kinds": [
+    "bar-widget",
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "barWidget": "Bell.qml",
+    "service": "Service.qml"
+  },
+  "barWidget": {
+    "displayName": "Better Notifications",
+    "description": "Lights up when unread notifications arrive; empty when there are none.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "center"
+  }
+}

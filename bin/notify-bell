@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+#
+# Minimal store behind the Notify Bell widget.
+#
+# No archive, no retention settings, nothing accumulated: every call just
+# reads whatever Omarchy's own notification service currently has on disk
+# (~/.local/state/omarchy/notifications, ten most recent in history/) and
+# filters it against two tiny timestamp floors kept here. That is what keeps
+# this immune to the resync-after-clear bug the bigger notification center
+# plugin had: there is no separate copy of the data that clearing can empty
+# out while the source files remain, ready to be re-ingested next sync.
+#
+# Commands:
+#   list       archive as JSON, newest first, since the last clear
+#   unread     count of entries newer than the last "seen"
+#   seen       mark now as seen (bell stops lighting up for what is on screen)
+#   clear      hide everything up to now from `list` as well
+#   remove KEY hide one entry from `list`, by its key
+
+set -uo pipefail
+umask 077
+
+state_home=${XDG_STATE_HOME:-$HOME/.local/state}
+src_dir=${NC_SRC_DIR:-$state_home/omarchy/notifications}
+src_history=${NC_SRC_HISTORY:-$src_dir/history}
+
+store=${NC_STORE:-$state_home/omarchy-notify-bell}
+seen_file="$store/seen"
+cleared_file="$store/cleared"
+removed_file="$store/removed"
+lock_file="$store/lock"
+
+die() {
+  printf '{"ok":false,"error":%s}\n' "$(printf '%s' "$1" | jq -Rs .)"
+  exit 1
+}
+
+command -v jq >/dev/null 2>&1 || die "jq is not installed"
+
+ensure_store() {
+  mkdir -p "$store" || die "cannot create $store"
+  chmod 700 "$store" 2>/dev/null || true
+}
+
+with_lock() {
+  ( exec 9>"$lock_file"; flock 9; "$@" )
+}
+
+now_ms() { printf '%s' "$(($(date +%s%N) / 1000000))"; }
+
+read_floor() {
+  local file=$1
+  [[ -f $file ]] && cat "$file" 2>/dev/null || printf '0'
+}
+
+# One notification file -> one JSON line, or nothing if it is not a
+# notification (still being written, or not JSON at all).
+entry_from_file() {
+  local file=$1
+  [[ -s $file ]] || return 0
+  jq -e . "$file" >/dev/null 2>&1 || return 0
+  local key
+  key=$(basename -- "$file"); key=${key%.json}
+  [[ -n $key ]] || return 0
+  jq -c --arg key "$key" '{
+    key: $key,
+    app: (.app // ""),
+    summary: (.summary // ""),
+    body: (.body // ""),
+    urgency: (.urgency // 1),
+    timestamp: (.timestamp // (($key | split("-")[0] | tonumber?) // 0))
+  }' "$file" 2>/dev/null
+}
+
+all_entries() {
+  local file
+  for file in "$src_history"/*.json "$src_dir"/*.json; do
+    [[ -e $file ]] || continue
+    entry_from_file "$file"
+  done
+}
+
+cmd_list() {
+  ensure_store
+  local cleared
+  cleared=$(read_floor "$cleared_file")
+  local entries removed
+  entries=$(all_entries | jq -s '.')
+  removed=$([[ -f $removed_file ]] && jq -R -s -c 'split("\n") | map(select(length > 0))' "$removed_file" || printf '[]')
+  jq --argjson cleared "$cleared" --argjson removed "$removed" \
+    '[.[] | select(.timestamp > $cleared) | select(.key as $k | $removed | index($k) | not)]
+     | unique_by(.key) | sort_by(-.timestamp)' \
+    <<<"$entries"
+}
+
+cmd_unread() {
+  local seen
+  seen=$(read_floor "$seen_file")
+  cmd_list | jq --argjson seen "$seen" '[.[] | select(.timestamp > $seen)] | length'
+}
+
+cmd_seen() {
+  ensure_store
+  with_lock bash -c 'now_ms() { printf "%s" "$(($(date +%s%N)/1000000))"; }; now_ms > "$1"' _ "$seen_file"
+  printf '{"ok":true}\n'
+}
+
+cmd_clear() {
+  ensure_store
+  with_lock bash -c '
+    now_ms() { printf "%s" "$(($(date +%s%N)/1000000))"; }
+    ts=$(now_ms)
+    printf "%s" "$ts" > "$1"
+    printf "%s" "$ts" > "$2"
+  ' _ "$cleared_file" "$seen_file"
+  printf '{"ok":true}\n'
+}
+
+# Existing source keys, for pruning `removed_file` down to entries that could
+# still resurface. Once Omarchy's own history rotates a key out for good,
+# there is nothing left for it to hide, so it does not need remembering.
+existing_keys() {
+  local file key
+  for file in "$src_history"/*.json "$src_dir"/*.json; do
+    [[ -e $file ]] || continue
+    key=$(basename -- "$file"); key=${key%.json}
+    [[ -n $key ]] && printf '%s\n' "$key"
+  done
+}
+
+cmd_remove() {
+  local key=${2:-}
+  [[ $key =~ ^[A-Za-z0-9_-]+$ ]] || die "invalid key"
+  ensure_store
+  with_lock bash -c '
+    key=$1; removed_file=$2
+    { [[ -f $removed_file ]] && cat "$removed_file"; printf "%s\n" "$key"; } \
+      | sort -u > "$removed_file.tmp"
+    mv -f "$removed_file.tmp" "$removed_file"
+  ' _ "$key" "$removed_file"
+  # Prune against what still exists so the file cannot grow without bound.
+  if [[ -f $removed_file ]]; then
+    with_lock bash -c '
+      comm -12 <(sort -u "$1") <(sort -u "$2") > "$1.tmp" 2>/dev/null
+      mv -f "$1.tmp" "$1"
+    ' _ "$removed_file" <(existing_keys) 2>/dev/null || true
+  fi
+  printf '{"ok":true}\n'
+}
+
+case "${1:-}" in
+  list)   cmd_list ;;
+  unread) cmd_unread ;;
+  seen)   cmd_seen ;;
+  clear)  cmd_clear ;;
+  remove) cmd_remove "$@" ;;
+  *)      die "unknown command: ${1:-}" ;;
+esac
